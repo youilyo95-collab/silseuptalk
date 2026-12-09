@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실습톡 관리자</title>
+<style>
+  :root {
+    --bg: #f7f5ee; --ink: #23302b; --green: #305b4b; --lime: #bfcd7f;
+    --rust: #be6545; --pale: #e8eadc; --white: #fffffc; --muted: #6f776b; --line: #d3d3c6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif; }
+  header { background: var(--ink); color: var(--white); padding: 18px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header a { color: #dae2d3; font-size: 14px; margin-right: 12px; }
+  main { padding: 22px 20px 60px; }
+  h2 { font-size: 18px; margin: 28px 0 10px; }
+  .panel { background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  input { width: 100%; padding: 10px 12px; font-size: 15px; font-family: inherit;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  input:focus { outline: 2px solid var(--green); }
+  .grid { display: grid; grid-template-columns: 2fr 1fr 2fr 80px; gap: 10px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr 1fr; } }
+  button { font-family: inherit; font-size: 14px; border-radius: 8px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--green); }
+  .primary { background: var(--green); color: #fffffc; }
+  .ghost { background: transparent; color: var(--green); }
+  .danger { background: transparent; color: var(--rust); border-color: var(--rust); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .row-btns { display: flex; gap: 8px; margin-top: 14px; }
+  .login { max-width: 360px; margin: 40px auto; }
+  .login .panel > div { margin-bottom: 12px; }
+  .err { color: var(--rust); font-size: 14px; min-height: 18px; margin-top: 8px; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--white); border: 1px solid var(--line); border-radius: 10px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+  th { color: var(--muted); font-weight: normal; font-size: 13px; background: var(--pale); }
+  td.act { display: flex; gap: 6px; }
+  .tag { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
+  .t-out { background: #f3ddd3; color: var(--rust); }
+  .t-done { background: var(--pale); color: var(--green); }
+  .empty { padding: 20px; text-align: center; color: var(--muted); }
+  .hidden { display: none; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b2420; --ink: #e8ede4; --white: #25302b; --pale: #33473d; --line: #3d4a43; --muted: #a3ada0; --green: #b9d3a0; }
+    .primary { color: #1b2420; }
+    .t-out { background: #4a3027; }
+    header { background: #131a17; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <h1>실습톡 관리자</h1>
+    <div><a href="index.html">학생 화면</a><button id="logout" class="ghost hidden">로그아웃</button></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- 로그인 -->
+  <section id="login-view" class="login">
+    <div class="panel">
+      <h2 style="margin-top:0">관리자 로그인</h2>
+      <div><label for="email">이메일</label><input id="email" type="email" autocomplete="username"></div>
+      <div><label for="password">비밀번호</label><input id="password" type="password" autocomplete="current-password"></div>
+      <button id="login-btn" class="primary" style="width:100%">로그인</button>
+      <div id="login-err" class="err"></div>
+    </div>
+  </section>
+
+  <!-- 관리 화면 -->
+  <section id="admin-view" class="hidden">
+    <h2 id="form-title">장비 추가</h2>
+    <div class="panel">
+      <div class="grid">
+        <div><label for="f-name">장비명 *</label><input id="f-name" maxlength="50"></div>
+        <div><label for="f-cat">분류</label><input id="f-cat" maxlength="30"></div>
+        <div><label for="f-loc">보관 위치 *</label><input id="f-loc" maxlength="50"></div>
+        <div><label for="f-qty">수량 *</label><input id="f-qty" type="number" min="0" value="1"></div>
+      </div>
+      <div class="row-btns">
+        <button id="save" class="primary">저장</button>
+        <button id="cancel" class="ghost hidden">수정 취소</button>
+      </div>
+      <div id="form-err" class="err"></div>
+    </div>
+
+    <h2>장비 목록</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>장비명</th><th>분류</th><th>보관 위치</th><th>수량</th><th>대여 중</th><th></th></tr></thead>
+      <tbody id="eq-body"></tbody>
+    </table></div>
+
+    <h2>대여 현황·기록 (최근 50건)</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>장비</th><th>대여자</th><th>대여 시각</th><th>상태</th><th></th></tr></thead>
+      <tbody id="log-body"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script>
+  const SUPABASE_URL = "https://khbkshsykbaudhgcilrw.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_LzpUCH6QgNZelADd9zdtLQ_vQmWz7vQ";
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const $ = function (id) { return document.getElementById(id); };
+  let editingId = null;
+  let equipment = [];
+  let logs = [];
+
+  // ---------- 로그인 / 로그아웃 ----------
+  function showView(loggedIn) {
+    $("login-view").classList.toggle("hidden", loggedIn);
+    $("admin-view").classList.toggle("hidden", !loggedIn);
+    $("logout").classList.toggle("hidden", !loggedIn);
+    if (loggedIn) loadAll();
+  }
+
+  $("login-btn").addEventListener("click", async function () {
+    $("login-err").textContent = "";
+    const res = await db.auth.signInWithPassword({
+      email: $("email").value.trim(), password: $("password").value
+    });
+    if (res.error) { $("login-err").textContent = "로그인 실패: 이메일 또는 비밀번호를 확인하세요."; return; }
+    $("password").value = "";
+    showView(true);
+  });
+  $("password").addEventListener("keydown", function (e) { if (e.key === "Enter") $("login-btn").click(); });
+
+  $("logout").addEventListener("click", async function () {
+    await db.auth.signOut();
+    showView(false);
+  });
+
+  // ---------- 데이터 불러오기 ----------
+  async function loadAll() {
+    const eq = await db.from("equipment_status").select("*").order("name");
+    const lg = await db.from("rental_logs")
+      .select("id, borrower, rented_at, returned_at, equipment(name)")
+      .order("rented_at", { ascending: false }).limit(50);
+    if (eq.error || lg.error) {
+      $("form-err").textContent = "불러오기 실패: " + (eq.error || lg.error).message;
+      return;
+    }
+    equipment = eq.data; logs = lg.data;
+    renderEquipment(); renderLogs();
+  }
+
+  function cell(tr, text) { const td = document.createElement("td"); td.textContent = text; tr.appendChild(td); return td; }
+  function emptyRow(tbody, cols, text) {
+    const tr = document.createElement("tr"); const td = document.createElement("td");
+    td.colSpan = cols; td.className = "empty"; td.textContent = text; tr.appendChild(td); tbody.appendChild(tr);
+  }
+  function btn(text, cls, fn) {
+    const b = document.createElement("button"); b.textContent = text; b.className = cls;
+    b.addEventListener("click", fn); return b;
+  }
+  function fmt(iso) {
+    const d = new Date(iso);
+    return d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderEquipment() {
+    const body = $("eq-body"); body.replaceChildren();
+    if (equipment.length === 0) { emptyRow(body, 6, "등록된 장비가 없습니다."); return; }
+    equipment.forEach(function (e) {
+      const out = e.quantity - e.available;
+      const tr = document.createElement("tr");
+      cell(tr, e.name); cell(tr, e.category || "-"); cell(tr, e.location);
+      cell(tr, String(e.quantity)); cell(tr, String(out));
+      const act = cell(tr, ""); act.className = "act";
+      act.append(
+        btn("수정", "ghost", function () { startEdit(e); }),
+        btn("삭제", "danger", function () { removeEquipment(e); })
+      );
+      body.appendChild(tr);
+    });
+  }
+
+  function renderLogs() {
+    const body = $("log-body"); body.replaceChildren();
+    if (logs.length === 0) { emptyRow(body, 5, "대여 기록이 없습니다."); return; }
+    logs.forEach(function (l) {
+      const tr = document.createElement("tr");
+      cell(tr, l.equipment ? l.equipment.name : "(삭제된 장비)");
+      cell(tr, l.borrower); cell(tr, fmt(l.rented_at));
+      const st = cell(tr, ""); const tag = document.createElement("span");
+      tag.className = "tag " + (l.returned_at ? "t-done" : "t-out");
+      tag.textContent = l.returned_at ? "반납 " + fmt(l.returned_at) : "대여 중";
+      st.appendChild(tag);
+      const act = cell(tr, "");
+      if (!l.returned_at) act.appendChild(btn("반납 처리", "ghost", function () { forceReturn(l); }));
+      body.appendChild(tr);
+    });
+  }
+
+  // ---------- 장비 추가 / 수정 / 삭제 ----------
+  function resetForm() {
+    editingId = null;
+    $("form-title").textContent = "장비 추가";
+    $("f-name").value = ""; $("f-cat").value = ""; $("f-loc").value = ""; $("f-qty").value = 1;
+    $("cancel").classList.add("hidden");
+    $("form-err").textContent = "";
+  }
+
+  function startEdit(e) {
+    editingId = e.id;
+    $("form-title").textContent = "장비 수정";
+    $("f-name").value = e.name; $("f-cat").value = e.category || "";
+    $("f-loc").value = e.location; $("f-qty").value = e.quantity;
+    $("cancel").classList.remove("hidden");
+    $("form-err").textContent = "";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  $("cancel").addEventListener("click", resetForm);
+
+  $("save").addEventListener("click", async function () {
+    const row = {
+      name: $("f-name").value.trim(),
+      category: $("f-cat").value.trim() || null,
+      location: $("f-loc").value.trim(),
+      quantity: parseInt($("f-qty").value, 10)
+    };
+    if (!row.name || !row.location) { $("form-err").textContent = "장비명과 보관 위치는 필수입니다."; return; }
+    if (isNaN(row.quantity) || row.quantity < 0) { $("form-err").textContent = "수량은 0 이상의 숫자로 입력하세요."; return; }
+    $("save").disabled = true;
+    const res = editingId
+      ? await db.from("equipment").update(row).eq("id", editingId)
+      : await db.from("equipment").insert(row);
+    $("save").disabled = false;
+    if (res.error) { $("form-err").textContent = "저장 실패: " + res.error.message; return; }
+    resetForm(); loadAll();
+  });
+
+  async function removeEquipment(e) {
+    if (!confirm("'" + e.name + "' 장비를 삭제할까요?\n이 장비의 대여 기록도 함께 삭제됩니다.")) return;
+    const res = await db.from("equipment").delete().eq("id", e.id);
+    if (res.error) { alert("삭제 실패: " + res.error.message); return; }
+    if (editingId === e.id) resetForm();
+    loadAll();
+  }
+
+  async function forceReturn(l) {
+    if (!confirm(l.borrower + "님의 대여를 반납 처리할까요?")) return;
+    const res = await db.from("rental_logs").update({ returned_at: new Date().toISOString() }).eq("id", l.id);
+    if (res.error) { alert("처리 실패: " + res.error.message); return; }
+    loadAll();
+  }
+
+  // ---------- 시작: 이미 로그인된 상태인지 확인 ----------
+  db.auth.getSession().then(function (r) { showView(!!(r.data && r.data.session)); });
+</script>
+</body>
+</html>

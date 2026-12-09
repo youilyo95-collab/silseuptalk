@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실습톡 - 실습 장비 대여·반납</title>
+<style>
+  :root {
+    --bg: #f7f5ee; --ink: #23302b; --green: #305b4b; --lime: #bfcd7f;
+    --rust: #be6545; --pale: #e8eadc; --white: #fffffc; --muted: #6f776b; --line: #d3d3c6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;
+  }
+  header { background: var(--ink); color: var(--white); padding: 28px 20px 24px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 32px; }
+  header p { margin: 0; color: #dae2d3; }
+  main { padding: 24px 20px 60px; }
+  .search {
+    width: 100%; padding: 14px 16px; font-size: 16px; font-family: inherit;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink);
+  }
+  .search:focus { outline: 2px solid var(--green); }
+  .count { margin: 14px 0; color: var(--muted); font-size: 14px; }
+  .list { display: grid; gap: 12px; }
+  .card {
+    background: var(--white); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .name { font-size: 18px; font-weight: bold; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .badge { padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: bold; white-space: nowrap; }
+  .ok { background: var(--pale); color: var(--green); }
+  .out { background: #f3ddd3; color: var(--rust); }
+  .side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .btns { display: flex; gap: 6px; }
+  button { font-family: inherit; font-size: 14px; border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--green); }
+  .b-rent { background: var(--green); color: #fffffc; }
+  .b-return { background: transparent; color: var(--green); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; padding: 22px; width: min(380px, 90vw); background: var(--white); color: var(--ink); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog h2 { margin: 0 0 6px; font-size: 20px; }
+  dialog p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  dialog input { width: 100%; padding: 12px; font-size: 16px; font-family: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .dlg-err { color: var(--rust); font-size: 14px; margin-top: 10px; min-height: 18px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 12px 20px; border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .msg { padding: 30px; text-align: center; color: var(--muted); }
+  .error { color: var(--rust); font-weight: bold; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b2420; --ink: #e8ede4; --white: #25302b; --pale: #33473d; --line: #3d4a43; --muted: #a3ada0; --green: #b9d3a0; }
+    .out { background: #4a3027; }
+    header { background: #131a17; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>실습톡</h1>
+    <p>필요한 장비를 찾고, 빌리고, 다시 제자리에.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <input id="search" class="search" type="search" placeholder="장비 이름을 검색하세요 (예: 라우터)" autocomplete="off">
+  <div id="count" class="count"></div>
+  <div id="list" class="list"></div>
+</main>
+
+<dialog id="dlg">
+  <h2 id="dlg-title"></h2>
+  <p id="dlg-desc"></p>
+  <input id="dlg-name" type="text" maxlength="30" placeholder="이름 또는 학번" autocomplete="off">
+  <div id="dlg-err" class="dlg-err"></div>
+  <div class="dlg-btns">
+    <button type="button" id="dlg-cancel" class="b-return">취소</button>
+    <button type="button" id="dlg-ok" class="b-rent">확인</button>
+  </div>
+</dialog>
+<div id="toast" class="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script>
+  // ▼ Supabase 연결 정보 (공개용 publishable 키라서 화면 코드에 넣어도 됩니다)
+  const SUPABASE_URL = "https://khbkshsykbaudhgcilrw.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_LzpUCH6QgNZelADd9zdtLQ_vQmWz7vQ";
+
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const listEl = document.getElementById("list");
+  const countEl = document.getElementById("count");
+  const searchEl = document.getElementById("search");
+  let items = [];
+
+  function showMessage(text, isError) {
+    listEl.replaceChildren();
+    const div = document.createElement("div");
+    div.className = "msg" + (isError ? " error" : "");
+    div.textContent = text;
+    listEl.appendChild(div);
+  }
+
+  function render() {
+    const q = searchEl.value.trim().toLowerCase();
+    const shown = items.filter(function (e) {
+      return e.name.toLowerCase().includes(q) ||
+             (e.category || "").toLowerCase().includes(q);
+    });
+    countEl.textContent = "장비 " + shown.length + "개";
+    if (shown.length === 0) { showMessage("검색 결과가 없습니다."); return; }
+
+    listEl.replaceChildren();
+    shown.forEach(function (e) {
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const info = document.createElement("div");
+      const name = document.createElement("p");
+      name.className = "name"; name.textContent = e.name;
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = "보관 위치: " + e.location + (e.category ? "  ·  " + e.category : "");
+      info.append(name, meta);
+
+      const badge = document.createElement("span");
+      const available = e.available > 0;
+      badge.className = "badge " + (available ? "ok" : "out");
+      badge.textContent = available
+        ? "대여 가능 " + e.available + "/" + e.quantity
+        : "대여 중 (0/" + e.quantity + ")";
+
+      const rentBtn = document.createElement("button");
+      rentBtn.className = "b-rent"; rentBtn.textContent = "대여";
+      rentBtn.disabled = !available;
+      rentBtn.addEventListener("click", function () { openDialog("rent", e); });
+
+      const returnBtn = document.createElement("button");
+      returnBtn.className = "b-return"; returnBtn.textContent = "반납";
+      returnBtn.addEventListener("click", function () { openDialog("return", e); });
+
+      const btns = document.createElement("div");
+      btns.className = "btns"; btns.append(rentBtn, returnBtn);
+      const side = document.createElement("div");
+      side.className = "side"; side.append(badge, btns);
+
+      card.append(info, side);
+      listEl.appendChild(card);
+    });
+  }
+
+  async function load() {
+    showMessage("불러오는 중...");
+    const res = await db.from("equipment_status").select("*").order("name");
+    if (res.error) {
+      showMessage("장비를 불러오지 못했습니다: " + res.error.message, true);
+      return;
+    }
+    items = res.data;
+    render();
+  }
+
+  // ---- 대여/반납 ----
+  const dlg = document.getElementById("dlg");
+  const nameEl = document.getElementById("dlg-name");
+  const errEl = document.getElementById("dlg-err");
+  const okBtn = document.getElementById("dlg-ok");
+  const toastEl = document.getElementById("toast");
+  let mode = null, target = null;
+
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    setTimeout(function () { toastEl.classList.remove("show"); }, 2600);
+  }
+
+  function openDialog(m, item) {
+    mode = m; target = item;
+    document.getElementById("dlg-title").textContent =
+      (m === "rent" ? "대여: " : "반납: ") + item.name;
+    document.getElementById("dlg-desc").textContent = m === "rent"
+      ? "빌리는 사람의 이름(또는 학번)을 입력하세요."
+      : "대여할 때 입력한 이름(또는 학번)을 그대로 입력하세요.";
+    try { nameEl.value = localStorage.getItem("borrower") || ""; } catch (x) { nameEl.value = ""; }
+    errEl.textContent = "";
+    okBtn.disabled = false;
+    dlg.showModal();
+    nameEl.focus();
+  }
+
+  async function submit() {
+    const name = nameEl.value.trim();
+    if (!name) { errEl.textContent = "이름을 입력하세요."; return; }
+    okBtn.disabled = true;
+    errEl.textContent = "";
+    const fn = mode === "rent" ? "rent_equipment" : "return_equipment";
+    const res = await db.rpc(fn, { p_equipment_id: target.id, p_borrower: name });
+    okBtn.disabled = false;
+    if (res.error) { errEl.textContent = res.error.message; return; }
+    try { localStorage.setItem("borrower", name); } catch (x) {}
+    dlg.close();
+    toast(mode === "rent" ? "대여가 완료되었습니다." : "반납이 완료되었습니다.");
+    load();
+  }
+
+  okBtn.addEventListener("click", submit);
+  nameEl.addEventListener("keydown", function (ev) { if (ev.key === "Enter") submit(); });
+  document.getElementById("dlg-cancel").addEventListener("click", function () { dlg.close(); });
+
+  searchEl.addEventListener("input", render);
+  load();
+</script>
+</body>
+</html>
